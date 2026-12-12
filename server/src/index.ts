@@ -181,9 +181,16 @@ app.post("/api/admin/products", asyncRoute(async (req, res) => {
 }));
 app.patch("/api/admin/products/:id", asyncRoute(async (req, res) => {
   const parsed = productInput.partial().safeParse(req.body); if (!parsed.success) return res.status(400).json({ error: "Invalid product", details: parsed.error.flatten() });
-  const { images, price, ...rest } = parsed.data; const data = { ...rest, ...(price !== undefined ? { price: price === null ? null : String(price) } : {}) }; const [item] = await db.update(products).set({ ...data, updatedAt: new Date() }).where(eq(products.id, String(req.params.id))).returning();
+  // Zod 4 applies defaults inside optional fields. A publish-only PATCH can
+  // therefore contain defaulted fields (including images: []) that were not
+  // sent by the client. Keep only explicitly supplied keys so publishing
+  // cannot overwrite or delete the rest of the product.
+  const supplied = Object.fromEntries(Object.entries(parsed.data).filter(([key]) => Object.hasOwn(req.body, key)));
+  const { images, price, ...rest } = supplied as Partial<typeof parsed.data>;
+  const data = { ...rest, ...(price !== undefined ? { price: price === null ? null : String(price) } : {}) };
+  const [item] = await db.update(products).set({ ...data, updatedAt: new Date() }).where(eq(products.id, String(req.params.id))).returning();
   if (!item) return res.status(404).json({ error: "Product not found" });
-  if (images) { await db.delete(productImages).where(eq(productImages.productId, item.id)); if (images.length) await db.insert(productImages).values(images.map((image, i) => ({ productId: item.id, url: image.url, altText: image.altText, isPrimary: i === 0, sortOrder: i }))); }
+  if (images !== undefined) { await db.delete(productImages).where(eq(productImages.productId, item.id)); if (images.length) await db.insert(productImages).values(images.map((image, i) => ({ productId: item.id, url: image.url, altText: image.altText, isPrimary: i === 0, sortOrder: i }))); }
   res.json(await publicProduct(item));
 }));
 app.delete("/api/admin/products/:id", asyncRoute(async (req, res) => { await db.delete(products).where(eq(products.id, String(req.params.id))); res.status(204).end(); }));
