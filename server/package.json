@@ -1,0 +1,28 @@
+{
+  "name": "@country-paints/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build && concurrently -k \"tsc -p tsconfig.json --watch\" \"node --watch dist/index.js\"",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db:migrate": "tsc -p tsconfig.json && node dist/db/migrate.js"
+  },
+  "dependencies": {
+    "@clerk/express": "^2.1.106",
+    "@neondatabase/serverless": "^1.2.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.6.1",
+    "drizzle-orm": "^0.45.4",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.3",
+    "@types/node": "^24.10.1",
+    "tsx": "^4.20.6"
+  }
+}

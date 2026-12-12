@@ -1,0 +1,1 @@
+{"version":"7","dialect":"postgresql","entries":[{"idx":0,"version":"7","when":1796840927620,"tag":"0000_complex_silver_surfer","breakpoints":true},{"idx":1,"version":"7","when":1796926000000,"tag":"0001_add_users","breakpoints":true},{"idx":2,"version":"7","when":1797012000000,"tag":"0002_remove_brands_categories","breakpoints":true}]}
