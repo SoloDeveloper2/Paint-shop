@@ -12,10 +12,10 @@ const envSchema = z.object({
   CLERK_SECRET_KEY: optionalValue,
   CLERK_PUBLISHABLE_KEY: optionalValue,
   ADMIN_CLERK_USER_IDS: z.string().default(""),
-  WEB3FORMS_ACCESS_KEY: optionalValue,
   CLOUDINARY_CLOUD_NAME: optionalValue,
   CLOUDINARY_API_KEY: optionalValue,
   CLOUDINARY_API_SECRET: optionalValue,
 });
 
 export const env = envSchema.parse(process.env);
+
