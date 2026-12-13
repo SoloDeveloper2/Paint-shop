@@ -14,7 +14,7 @@ const app = express();
 app.disable("x-powered-by");
 if (env.TRUST_PROXY_HOPS > 0) app.set("trust proxy", env.TRUST_PROXY_HOPS);
 app.use(helmet());
-app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
+app.use(cors({ origin: [env.CLIENT_URL, "https://countrypaints.vercel.app"], credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use((req, _res, next) => { console.info(`${req.method} ${req.path}`); next(); });
 const requestWindows = new Map<string, { start: number; count: number }>();
