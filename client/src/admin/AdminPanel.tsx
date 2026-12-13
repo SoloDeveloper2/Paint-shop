@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, ImagePlus, MessageCircle, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 
 type Image = { url: string; altText: string };
 type Product = { id: string; name: string; slug: string; summary?: string | null; description?: string | null; price?: string | null; isPublished?: boolean; images?: Image[] };
 type Enquiry = { id: string; productId: string | null; productName: string | null; name: string; email: string; phone: string | null; message: string; status: "new" | "contacted" | "resolved" | "cancelled"; adminNotes: string | null; createdAt: string; updatedAt: string };
-type AdminPanelProps = { signed: boolean; getToken: () => Promise<string | null>; name: string };
+type AccessState = "checking" | "allowed" | "unauthenticated" | "forbidden" | "unavailable";
+type AdminPanelProps = { ready: boolean; signed: boolean; getToken: () => Promise<string | null>; name: string };
 
-export default function AdminPanel({ signed, getToken, name }: AdminPanelProps) {
+export default function AdminPanel({ ready, signed, getToken, name }: AdminPanelProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [section, setSection] = useState<"products" | "enquiries">("products");
   const [enquiryError, setEnquiryError] = useState("");
+  const [access, setAccess] = useState<AccessState>("checking");
+  const [accessError, setAccessError] = useState("");
   const [editing, setEditing] = useState<Product | null>(null);
   const [form, setForm] = useState({ name: "", slug: "", summary: "", description: "", price: "" });
   const [images, setImages] = useState<Image[]>([]);
@@ -47,7 +50,27 @@ export default function AdminPanel({ signed, getToken, name }: AdminPanelProps) 
       setEnquiryError(error instanceof Error ? error.message : "Could not load enquiries.");
     }
   }, [signed, getToken]);
-  useEffect(() => { void load(); void loadEnquiries(); }, [load, loadEnquiries]);
+  useEffect(() => {
+    if (!ready) return;
+    if (!signed) { setAccess("unauthenticated"); setAccessError(""); return; }
+    let cancelled = false;
+    setAccess("checking");
+    setAccessError("");
+    void (async () => {
+      try {
+        const token = await getToken();
+        await api<{ authorized: true }>("/api/admin/access", {}, token);
+        if (!cancelled) setAccess("allowed");
+      } catch (error) {
+        if (cancelled) return;
+        setAccessError(error instanceof Error ? error.message : "Could not verify administrator access.");
+        setAccess(error instanceof ApiError && error.status === 401 ? "unauthenticated" : error instanceof ApiError && error.status === 403 ? "forbidden" : "unavailable");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [ready, signed, getToken]);
+
+  useEffect(() => { if (access === "allowed") { void load(); void loadEnquiries(); } }, [access, load, loadEnquiries]);
 
   async function saveEnquiry(id: string, update: Pick<Enquiry, "status" | "adminNotes">) {
     try {
@@ -108,7 +131,9 @@ export default function AdminPanel({ signed, getToken, name }: AdminPanelProps) 
     try { const token = await getToken(); await api(`/api/admin/products/${product.id}`, { method: "PATCH", body: JSON.stringify({ isPublished: !product.isPublished }) }, token); await load(); }
     catch (error) { setMessage(error instanceof Error ? error.message : "Could not update product."); }
   }
-  if (!signed) return <div className="admin-gate"><ShieldCheck size={28}/><h1>Administrator sign-in required</h1><p>Sign in with an account added to the administrator list.</p><Link className="button button-dark" to="/login">Sign in <ArrowRight size={16}/></Link></div>;
+  if (!ready || access === "checking") return <div className="admin-gate" role="status"><ShieldCheck size={28}/><h1>Checking administrator access</h1><p>Please wait while we verify this account.</p></div>;
+  if (!signed || access === "unauthenticated") return <div className="admin-gate"><ShieldCheck size={28}/><h1>Administrator sign-in required</h1><p>Sign in with an account added to the administrator list.</p><Link className="button button-dark" to="/login">Sign in <ArrowRight size={16}/></Link></div>;
+  if (access !== "allowed") return <div className="admin-gate"><ShieldCheck size={28}/><h1>{access === "forbidden" ? "Administrator access required" : "Admin tools unavailable"}</h1><p>{accessError || "This account cannot access the shop administrator."}</p><Link className="button button-outline" to="/">Back to website <ArrowRight size={16}/></Link></div>;
 
   return <div className="admin-page"><aside className="admin-sidebar"><span className="eyebrow">COUNTRY PAINTS</span><h2>Shop</h2><button className={section === "products" ? "active" : ""} onClick={() => setSection("products")}>Products</button><button className={section === "enquiries" ? "active" : ""} onClick={() => { setSection("enquiries"); void loadEnquiries(); }}>Enquiries{enquiries.some(item => item.status === "new") && <span className="admin-nav-count">{enquiries.filter(item => item.status === "new").length}</span>}</button><Link to="/">← Back to website</Link></aside><div className="admin-content"><div className="admin-top"><div><span className="eyebrow">{section === "products" ? "PRODUCTS" : "CUSTOMER MESSAGES"}</span><h1>{section === "products" ? editing ? "Edit product" : "Manage products" : "Product enquiries"}</h1></div><span className="admin-user">{name || "Shop admin"}</span></div>{message && <p className="admin-message" role="status">{message}</p>}{section === "products" ? <>
     <form className="admin-create" onSubmit={save}><h2>{editing ? "Product details" : "Add a product"}</h2><div className="form-row"><label>Name<input required value={form.name} onChange={event => { const value = event.target.value; setForm(old => ({ ...old, name: value, slug: editing ? old.slug : value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") })); }}/></label><label>URL slug<input required value={form.slug} onChange={event => setForm(old => ({ ...old, slug: event.target.value }))}/></label><label>Short description<input maxLength={400} value={form.summary} onChange={event => setForm(old => ({ ...old, summary: event.target.value }))} placeholder="Shown on product cards"/></label><label>Price in INR<input type="number" min="0" step="0.01" value={form.price} onChange={event => setForm(old => ({ ...old, price: event.target.value }))} placeholder="Leave blank to show Enquire"/></label><label className="admin-wide">Description<textarea rows={4} value={form.description} onChange={event => setForm(old => ({ ...old, description: event.target.value }))} placeholder="Add or edit the product description"/></label><label className="admin-wide">Product photos<input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={event => { for (const file of Array.from(event.target.files || [])) void upload(file); event.currentTarget.value = ""; }}/><small>JPG, PNG or WebP · max 8 MB each</small></label><div className="upload-list">{images.map((image, index) => <span className="upload-preview" key={`${image.url}-${index}`}><img src={image.url} alt={image.altText || form.name}/><button type="button" onClick={() => setImages(old => old.filter((_, i) => i !== index))}>Remove photo</button></span>)}</div></div><div className="admin-form-actions"><button className="button button-dark" disabled={busy}>{busy ? "Saving…" : editing ? "Save changes" : "Save product"} <ArrowRight size={16}/></button>{editing && <button type="button" className="admin-action" onClick={reset}>Cancel</button>}</div></form>

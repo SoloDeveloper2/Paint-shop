@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import cors from "cors";
 import helmet from "helmet";
 import { clerkMiddleware, getAuth } from "@clerk/express";
-import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { env } from "./config/env.js";
 import { db } from "./db/client.js";
@@ -30,7 +30,8 @@ app.use((req, res, next) => {
   else if (++window.count > maxRequests) return res.status(429).json({ error: "Too many requests. Please try again shortly." });
   next();
 });
-if (env.CLERK_PUBLISHABLE_KEY && env.CLERK_SECRET_KEY) app.use(clerkMiddleware());
+const clerkAuthConfigured = Boolean(env.CLERK_PUBLISHABLE_KEY && env.CLERK_SECRET_KEY);
+if (clerkAuthConfigured) app.use(clerkMiddleware());
 
 const publicProduct = async (item: typeof products.$inferSelect) => {
   const images = await db.select().from(productImages).where(eq(productImages.productId, item.id)).orderBy(asc(productImages.sortOrder));
@@ -46,6 +47,7 @@ const publicProducts = async (items: typeof products.$inferSelect[]) => {
 
 const asyncRoute = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => Promise.resolve(fn(req, res)).catch(next);
 const adminOnly = (req: Request, res: Response, next: NextFunction) => {
+  if (!clerkAuthConfigured) return res.status(503).json({ error: "Admin authentication is not configured on the shop API." });
   const userId = getAuth(req).userId;
   if (!userId) return res.status(401).json({ error: "Authentication required" });
   const allowed = env.ADMIN_CLERK_USER_IDS.split(",").map((v) => v.trim()).filter(Boolean);
@@ -53,6 +55,7 @@ const adminOnly = (req: Request, res: Response, next: NextFunction) => {
   next();
 };
 const userOnly = (req: Request, res: Response, next: NextFunction) => {
+  if (!clerkAuthConfigured) return res.status(503).json({ error: "Authentication is not configured on the shop API." });
   const userId = getAuth(req).userId;
   if (!userId) return res.status(401).json({ error: "Authentication required" });
   void db.insert(users).values({ clerkUserId: userId }).onConflictDoNothing().then(() => next(), next);
@@ -79,7 +82,10 @@ const productInput = z.object({
 const enquiryInput = z.object({ name: text(120), email: z.string().email().max(254).optional().or(z.literal("")), phone: z.string().max(40).optional(), productId: z.string().uuid().optional().nullable(), quantity: z.number().int().positive().max(10000).optional().nullable(), message: text(3000), website: z.string().max(0).optional() }).refine((v) => !!(v.email || v.phone), "Provide an email or phone number");
 const feedbackInput = z.object({ name: text(120), email: z.string().email().max(254), rating: z.number().int().min(1).max(5), message: text(2000), website: z.string().max(0).optional() });
 
-app.get("/api/health", (_req, res) => res.json({ status: "ok", service: "country-paints-api" }));
+app.get("/api/health", asyncRoute(async (_req, res) => {
+  await db.execute(sql`select 1`);
+  res.json({ status: "ok", service: "country-paints-api", database: "ok" });
+}));
 app.get("/api/products", asyncRoute(async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(48, Math.max(1, Number(req.query.limit) || 12));
   const filters = [eq(products.isPublished, true)];
@@ -141,6 +147,7 @@ app.post("/api/wishlist", asyncRoute(async (req, res) => {
 app.delete("/api/wishlist/:productId", asyncRoute(async (req, res) => { await db.delete(wishlists).where(and(eq(wishlists.clerkUserId, getAuth(req).userId!), eq(wishlists.productId, String(req.params.productId)))); res.status(204).end(); }));
 
 app.use("/api/admin", adminOnly);
+app.get("/api/admin/access", (_req, res) => res.json({ authorized: true }));
 app.post("/api/admin/media/upload", express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "8mb" }), asyncRoute(async (req, res) => {
   if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) return res.status(503).json({ error: "Image uploads are not configured yet" });
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(415).json({ error: "Upload a JPG, PNG or WebP image." });
