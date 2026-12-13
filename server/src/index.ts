@@ -223,4 +223,5 @@ app.use((error: unknown, _request: Request, response: Response, _next: NextFunct
   console.error("API request failed", error instanceof Error ? error.message : "Unknown error");
   response.status(500).json({ error: "The request could not be completed" });
 });
-app.listen(env.PORT, () => console.info(`Country Paints API listening on port ${env.PORT}`));
+export default app;
+if (process.env.VERCEL !== "1") app.listen(env.PORT, () => console.info(`Country Paints API listening on port ${env.PORT}`));
