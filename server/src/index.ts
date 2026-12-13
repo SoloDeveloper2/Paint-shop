@@ -113,27 +113,6 @@ app.post("/api/enquiries", asyncRoute(async (req, res) => {
 app.post("/api/feedback", asyncRoute(async (req, res) => {
   const input = feedbackInput.safeParse(req.body); if (!input.success) return res.status(400).json({ error: "Check the feedback details", details: input.error.flatten() });
   if (input.data.website) return res.status(202).json({ ok: true });
-  if (!env.WEB3FORMS_ACCESS_KEY) return res.status(503).json({ error: "Feedback delivery is not configured yet" });
-  const delivery = await fetch("https://api.web3forms.com/submit", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    signal: AbortSignal.timeout(12_000),
-    body: JSON.stringify({
-      access_key: env.WEB3FORMS_ACCESS_KEY,
-      name: input.data.name,
-      email: input.data.email,
-      replyto: input.data.email,
-      from_name: "Country Paints",
-      rating: input.data.rating,
-      message: input.data.message,
-      subject: "Country Paints website feedback",
-    }),
-  });
-  const result = await delivery.json().catch(() => null) as { success?: boolean; message?: string } | null;
-  if (!delivery.ok || !result?.success) {
-    console.warn("Web3Forms feedback delivery failed:", result?.message || delivery.statusText);
-    return res.status(502).json({ error: "Feedback could not be delivered. Please check the Web3Forms access key and try again." });
-  }
   await db.insert(feedback).values({ name: input.data.name, email: input.data.email, rating: input.data.rating, message: input.data.message });
   res.status(201).json({ ok: true });
 }));
@@ -232,3 +211,4 @@ app.use((error: unknown, _request: Request, response: Response, _next: NextFunct
 });
 export default app;
 if (process.env.VERCEL !== "1") app.listen(env.PORT, () => console.info(`Country Paints API listening on port ${env.PORT}`));
+
