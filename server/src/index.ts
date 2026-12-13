@@ -194,7 +194,19 @@ app.patch("/api/admin/products/:id", asyncRoute(async (req, res) => {
   res.json(await publicProduct(item));
 }));
 app.delete("/api/admin/products/:id", asyncRoute(async (req, res) => { await db.delete(products).where(eq(products.id, String(req.params.id))); res.status(204).end(); }));
-app.get("/api/admin/enquiries", asyncRoute(async (_req, res) => res.json(await db.select().from(enquiries).orderBy(desc(enquiries.createdAt)))));
+app.get("/api/admin/enquiries", asyncRoute(async (_req, res) => res.json(await db.select({
+  id: enquiries.id,
+  productId: enquiries.productId,
+  productName: products.name,
+  name: enquiries.name,
+  email: enquiries.email,
+  phone: enquiries.phone,
+  message: enquiries.message,
+  status: enquiries.status,
+  adminNotes: enquiries.adminNotes,
+  createdAt: enquiries.createdAt,
+  updatedAt: enquiries.updatedAt,
+}).from(enquiries).leftJoin(products, eq(enquiries.productId, products.id)).orderBy(desc(enquiries.createdAt)))));
 app.patch("/api/admin/enquiries/:id", asyncRoute(async (req, res) => { const v = z.object({ status: z.enum(["new", "contacted", "resolved", "cancelled"]), adminNotes: z.string().max(3000).optional() }).safeParse(req.body); if (!v.success) return res.status(400).json({ error: "Invalid update" }); const [row] = await db.update(enquiries).set({ ...v.data, updatedAt: new Date() }).where(eq(enquiries.id, String(req.params.id))).returning(); if (!row) return res.status(404).json({ error: "Enquiry not found" }); res.json(row); }));
 app.get("/api/admin/feedback", asyncRoute(async (_req, res) => res.json(await db.select().from(feedback).orderBy(desc(feedback.createdAt)))));
 app.patch("/api/admin/feedback/:id", asyncRoute(async (req, res) => { const v = z.object({ isApproved: z.boolean() }).safeParse(req.body); if (!v.success) return res.status(400).json({ error: "Invalid update" }); const [row] = await db.update(feedback).set(v.data).where(eq(feedback.id, String(req.params.id))).returning(); if (!row) return res.status(404).json({ error: "Feedback not found" }); res.json(row); }));
