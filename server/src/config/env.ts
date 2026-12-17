@@ -1,5 +1,9 @@
-import "dotenv/config";
+import dotenv from "dotenv";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
+
+dotenv.config({ path: resolve(dirname(fileURLToPath(import.meta.url)), "../../../.env") });
 
 const optionalValue = z.preprocess((value) => value === "" ? undefined : value, z.string().min(1).optional());
 const envSchema = z.object({
@@ -18,4 +22,3 @@ const envSchema = z.object({
 });
 
 export const env = envSchema.parse(process.env);
-
