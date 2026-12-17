@@ -1,12 +1,11 @@
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const output = resolve('dist');
-let siteUrl = process.env.SITE_URL?.trim();
-if (!siteUrl && existsSync('.env.local')) {
-  const value = readFileSync('.env.local', 'utf8').match(/^SITE_URL=(.*)$/m)?.[1]?.trim();
-  siteUrl = value?.replace(/^['"]|['"]$/g, '');
-}
+const rootEnv = resolve(dirname(fileURLToPath(import.meta.url)), '../../.env');
+if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
+const siteUrl = process.env.SITE_URL?.trim();
 if (siteUrl) {
   const root = new URL(siteUrl).origin;
   const pages = ['/', '/about', '/products'];

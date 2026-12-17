@@ -1,4 +1,3 @@
-import "dotenv/config";
 import express, { type Request, type Response, type NextFunction } from "express";
 import { createHash } from "node:crypto";
 import cors from "cors";
