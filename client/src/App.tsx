@@ -8,7 +8,7 @@ const AdminPanel = lazy(() => import("./admin/AdminPanel"));
 type Product = { id:string; name:string; slug:string; summary?:string; description?:string; price?:string|null; isAvailable?:boolean; isPublished?:boolean; availableColours?:string[]; availableSizes?:string[]; finish?:string; coverage?:string; specifications?:Record<string,string>; images?:{url:string;altText?:string}[] };
 type Project = { id:string; title:string; description?:string; imageUrl:string; location?:string };
 type Testimonial = { id:string; customerName:string; quote:string; rating?:number|null };
-const ENQUIRY_WHATSAPP = "917710443490";
+const ENQUIRY_WHATSAPP = "919803523512";
 
 function ClerkSite(){const {getToken,isLoaded,isSignedIn}=useAuth();const {user}=useUser();const get=useCallback(()=>getToken(),[getToken]);return <Site ready={isLoaded} signed={!!isSignedIn} getToken={get} name={user?.firstName||""}/>}
 function Site(props:{ready?:boolean;signed?:boolean;getToken?:()=>Promise<string|null>;name?:string}){return <BrowserRouter><Shell {...props}/></BrowserRouter>}
